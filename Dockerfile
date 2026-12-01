@@ -53,6 +53,7 @@ COPY --chown=node:node --from=builder /app/public ./public
 
 # 동일 이미지를 사용하는 일회성 백필 Job용 운영 artifact
 COPY --chown=node:node --from=builder /app/dist/backfill-site-traffic.cjs ./scripts/backfill-site-traffic.cjs
+COPY --chown=node:node --from=builder /app/dist/verify-cloudflare-traffic.cjs ./scripts/verify-cloudflare-traffic.cjs
 
 USER node
 

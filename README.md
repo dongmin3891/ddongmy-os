@@ -95,12 +95,17 @@ Node.js 보안 패치를 올릴 때는 `.nvmrc`, `package.json`의 `engines`·`p
 | --- | --- |
 | `npm run dev` | 개발 서버 실행 |
 | `npm run build` | 프로덕션 빌드 생성 |
-| `npm run build:traffic-backfill` | 운영 이미지용 트래픽 백필 실행 파일 생성 |
+| `npm run build:traffic-backfill` | 운영 이미지용 트래픽 백필·읽기 전용 검증 실행 파일 생성 |
+| `npm run traffic:verify` | Cloudflare Web Analytics 권한·조회 범위를 DB 변경 없이 검증 |
+| `npm run traffic:backfill` | 조회 가능한 과거 봇 제외 방문 수를 일별 저장 |
 | `npm run start` | 프로덕션 서버 실행 |
 | `npm run check` | 테스트·타입 검사·lint 순차 실행 |
 | `npm run test:e2e` | Chromium에서 Playwright 브라우저 회귀 테스트 실행 |
 | `npm run lint` | ESLint 검사 |
 | `npm run typecheck` | TypeScript 타입 검사 |
+
+홈페이지 방문 통계의 계정 권한, 환경변수, DB migration과 운영 전환 순서는
+[Web Analytics 방문 통계 전환과 백필](ops/site-traffic-backfill/README.md)을 참고합니다.
 
 ## 아키텍처 의사결정
 
