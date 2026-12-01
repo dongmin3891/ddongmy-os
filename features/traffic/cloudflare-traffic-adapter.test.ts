@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { Pool } from 'pg'
 import { z } from 'zod'
-import { getCloudflareTrafficReadiness, getCloudflareTrafficStats } from './cloudflare-traffic.server'
+import {
+  getCloudflareTrafficReadiness,
+  getCloudflareTrafficStats,
+  getCloudflareTrafficBackfillSnapshots,
+  getYesterdayCloudflareVisitSnapshot,
+  getConfiguredTrafficSiteKeys,
+} from './cloudflare-traffic.server'
+import { GET as getIwtcTraffic } from '../../app/api/traffic/iwtc/route'
 
 const DAY_SECONDS = 24 * 60 * 60
 const observedAt = new Date('2026-10-05T12:00:00.000Z')
@@ -13,6 +20,7 @@ function configureAnalytics(t: TestContext) {
     'CLOUDFLARE_ANALYTICS_API_TOKEN',
     'CLOUDFLARE_ACCOUNT_ID',
     'CLOUDFLARE_WEB_ANALYTICS_SITE_TAG',
+    'CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG',
     'CLOUDFLARE_ZONE_ID',
     'DATABASE_URL',
   ]
@@ -22,6 +30,7 @@ function configureAnalytics(t: TestContext) {
   process.env.CLOUDFLARE_WEB_ANALYTICS_SITE_TAG = 'fixture-site'
   process.env.DATABASE_URL = 'postgresql://unused.invalid/test'
   delete process.env.CLOUDFLARE_ZONE_ID
+  delete process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG
   t.after(() => {
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key]
@@ -84,7 +93,7 @@ test('readiness는 RUM 사이트·호스트·봇 필터와 maxDuration을 적용
     return Response.json(visitsBody(visits))
   })
 
-  const result = await getCloudflareTrafficReadiness(observedAt)
+  const result = await getCloudflareTrafficReadiness({ observedAt })
   assert.deepEqual(result, {
     hostname: 'ddongmy.com',
     settings: {
@@ -178,7 +187,93 @@ test('기존 zone 설정만으로 Edge 통계에 fallback하지 않는다', asyn
     throw new Error('Legacy configuration must not be queried')
   })
 
-  await assert.rejects(() => getCloudflareTrafficReadiness(observedAt), /CLOUDFLARE_ACCOUNT_ID/)
+  await assert.rejects(() => getCloudflareTrafficReadiness({ observedAt }), /CLOUDFLARE_ACCOUNT_ID/)
   assert.equal((await getCloudflareTrafficStats()).status, 'unavailable')
   assert.equal(httpCalls, 0)
+})
+
+test('IWTC는 자체 siteTag와 정확한 호스트를 사용하며 메인 조회의 식별자를 바꾸지 않는다', async (t) => {
+  configureAnalytics(t)
+  process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG = 'fixture-iwtc-site'
+  const requests: z.infer<typeof querySchema>[] = []
+  t.mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+    const request = readQuery(init)
+    if (request.query.includes('WebAnalyticsSettings')) return settingsResponse()
+    requests.push(request)
+    return Response.json(visitsBody(request.variables.hostname === 'iwtc.ddongmy.com' ? 8 : 3))
+  })
+
+  const iwtc = await getCloudflareTrafficReadiness({ observedAt, siteKey: 'iwtc' })
+  const main = await getCloudflareTrafficReadiness({ observedAt })
+  assert.equal(iwtc.hostname, 'iwtc.ddongmy.com')
+  assert.equal(iwtc.todayVisits, 8)
+  assert.equal(iwtc.lastThirtyDaysVisits, 16)
+  assert.equal(main.hostname, 'ddongmy.com')
+  assert.equal(main.todayVisits, 3)
+  assert.deepEqual(requests.map(({ variables }) => [variables.hostname, variables.siteTag]), [
+    ['iwtc.ddongmy.com', 'fixture-iwtc-site'],
+    ['iwtc.ddongmy.com', 'fixture-iwtc-site'],
+    ['ddongmy.com', 'fixture-site'],
+    ['ddongmy.com', 'fixture-site'],
+  ])
+  for (const { query } of requests) assert.match(query, /bot: 0/)
+})
+
+test('IWTC 설정이 없으면 전용 API는 메인 통계나 0으로 대체하지 않는다', async (t) => {
+  configureAnalytics(t)
+  t.mock.timers.enable({ apis: ['Date'], now: observedAt.getTime() })
+  let httpCalls = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    httpCalls += 1
+    throw new Error('An unconfigured site must not be queried')
+  })
+
+  const response = await getIwtcTraffic()
+  assert.equal(response.status, 503)
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+  assert.deepEqual(await response.json(), {
+    status: 'unavailable', checkedAt: observedAt.toISOString(),
+  })
+  assert.equal(httpCalls, 0)
+  assert.deepEqual(getConfiguredTrafficSiteKeys(), ['main'])
+  process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG = '  '
+  assert.deepEqual(getConfiguredTrafficSiteKeys(), ['main'])
+  process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG = 'fixture-iwtc-site'
+  assert.deepEqual(getConfiguredTrafficSiteKeys(), ['main', 'iwtc'])
+})
+
+test('IWTC의 어제 확정과 과거 조회는 IWTC 식별자가 포함된 snapshot만 만든다', async (t) => {
+  configureAnalytics(t)
+  process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG = 'fixture-iwtc-site'
+  const requests: z.infer<typeof querySchema>[] = []
+  t.mock.method(globalThis, 'fetch', async (_input: unknown, init?: RequestInit) => {
+    const request = readQuery(init)
+    if (request.query.includes('WebAnalyticsSettings')) {
+      return Response.json({ data: { viewer: { accounts: [{ settings: {
+        rumPageloadEventsAdaptiveGroups: {
+          enabled: true, notOlderThan: 3 * DAY_SECONDS, maxDuration: DAY_SECONDS,
+        },
+      } }] } } })
+    }
+    requests.push(request)
+    return Response.json(visitsBody(7))
+  })
+
+  const options = { observedAt, siteKey: 'iwtc' as const }
+  const yesterday = await getYesterdayCloudflareVisitSnapshot(options)
+  const backfill = await getCloudflareTrafficBackfillSnapshots(options)
+  const expectedSite = {
+    accountId: 'fixture-account', siteTag: 'fixture-iwtc-site', hostname: 'iwtc.ddongmy.com',
+  }
+  assert.deepEqual(yesterday.site, expectedSite)
+  assert.equal(yesterday.visitDate, '2026-10-04')
+  assert.deepEqual(backfill.map(({ site, visitDate, visits }) => ({ site, visitDate, visits })), [
+    { site: expectedSite, visitDate: '2026-10-03', visits: 7 },
+    { site: expectedSite, visitDate: '2026-10-04', visits: 7 },
+  ])
+  for (const { query, variables } of requests) {
+    assert.equal(variables.siteTag, 'fixture-iwtc-site')
+    assert.equal(variables.hostname, 'iwtc.ddongmy.com')
+    assert.match(query, /bot: 0/)
+  }
 })

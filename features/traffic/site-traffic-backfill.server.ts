@@ -1,6 +1,7 @@
 import 'server-only'
 import {
   getCloudflareTrafficBackfillSnapshots,
+  type CloudflareTrafficReadOptions,
   type CloudflareVisitSnapshot,
 } from './cloudflare-traffic.server'
 import {
@@ -9,7 +10,7 @@ import {
 } from './site-visit-stats.server'
 
 type SiteTrafficBackfillDependencies = {
-  getSnapshots: (observedAt: Date) => Promise<CloudflareVisitSnapshot[]>
+  getSnapshots: (options: Required<CloudflareTrafficReadOptions>) => Promise<CloudflareVisitSnapshot[]>
   saveSnapshots: (
     snapshots: CloudflareVisitSnapshot[],
   ) => Promise<BackfillSiteVisitSnapshotsResult>
@@ -21,10 +22,10 @@ const defaultDependencies: SiteTrafficBackfillDependencies = {
 }
 
 export async function backfillSiteTraffic(
-  observedAt = new Date(),
+  { observedAt = new Date(), siteKey = 'main' }: CloudflareTrafficReadOptions = {},
   dependencies = defaultDependencies,
 ) {
-  const snapshots = await dependencies.getSnapshots(observedAt)
+  const snapshots = await dependencies.getSnapshots({ observedAt, siteKey })
   const result = await dependencies.saveSnapshots(snapshots)
 
   return {

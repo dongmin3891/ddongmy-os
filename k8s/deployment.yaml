@@ -140,6 +140,12 @@ spec:
                   name: web-app-cloudflare
                   key: CLOUDFLARE_WEB_ANALYTICS_SITE_TAG
                   optional: true
+            - name: CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG
+              valueFrom:
+                configMapKeyRef:
+                  name: iwtc-web-analytics
+                  key: CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG
+                  optional: true
             - name: SITE_TRAFFIC_FINALIZE_SECRET
               valueFrom:
                 secretKeyRef:
