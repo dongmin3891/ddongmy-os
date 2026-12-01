@@ -106,6 +106,8 @@ Node.js 보안 패치를 올릴 때는 `.nvmrc`, `package.json`의 `engines`·`p
 
 홈페이지 방문 통계의 계정 권한, 환경변수, DB migration과 운영 전환 순서는
 [Web Analytics 방문 통계 전환과 백필](ops/site-traffic-backfill/README.md)을 참고합니다.
+IWTC 전용 통계 API와 사이트별 누적 저장은
+[IWTC Web Analytics 운영 절차](ops/iwtc-traffic-backfill/README.md)를 참고합니다.
 
 ## 아키텍처 의사결정
 

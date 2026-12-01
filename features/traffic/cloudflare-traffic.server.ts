@@ -17,10 +17,9 @@ import {
 } from './cloudflare-traffic'
 import { saveSiteVisitSnapshotAndGetTotal } from './site-visit-stats.server'
 import type { PublicTrafficStats } from './traffic-stats'
-import type { WebAnalyticsSite } from './web-analytics-site'
+import { trafficSites, type TrafficSiteKey, type WebAnalyticsSite } from './web-analytics-site'
 
 const CLOUDFLARE_GRAPHQL_URL = 'https://api.cloudflare.com/client/v4/graphql'
-const TRAFFIC_HOSTNAME = 'ddongmy.com'
 const TRAFFIC_REQUEST_TIMEOUT_MS = 10_000
 
 const cloudflareTrafficEnvironmentSchema = z.object({
@@ -32,6 +31,11 @@ const cloudflareTrafficEnvironmentSchema = z.object({
 type CloudflareTrafficConfig = {
   apiToken: string
   site: WebAnalyticsSite
+}
+
+export type CloudflareTrafficReadOptions = {
+  observedAt?: Date
+  siteKey?: TrafficSiteKey
 }
 
 class CloudflareTrafficResponseError extends Error {
@@ -85,17 +89,30 @@ const trafficDatasetSettingsQuery = `
   }
 `
 
-function getCloudflareTrafficConfig(): CloudflareTrafficConfig | undefined {
+function getCloudflareTrafficConfig(siteKey: TrafficSiteKey): CloudflareTrafficConfig | undefined {
+  const siteDefinition = trafficSites[siteKey]
+  const siteTag = process.env[siteDefinition.siteTagEnvironmentKey]
+  // An unconfigured optional site never falls back to the main site's tag.
+  if (siteKey !== 'main' && siteTag === undefined) return undefined
+
   const hasAnyConfig =
     process.env.CLOUDFLARE_ANALYTICS_API_TOKEN ||
     process.env.CLOUDFLARE_ACCOUNT_ID ||
-    process.env.CLOUDFLARE_WEB_ANALYTICS_SITE_TAG
+    siteTag
 
   if (!hasAnyConfig) return undefined
 
-  const result = cloudflareTrafficEnvironmentSchema.safeParse(process.env)
+  const result = cloudflareTrafficEnvironmentSchema.safeParse({
+    CLOUDFLARE_ANALYTICS_API_TOKEN: process.env.CLOUDFLARE_ANALYTICS_API_TOKEN,
+    CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    CLOUDFLARE_WEB_ANALYTICS_SITE_TAG: siteTag,
+  })
   if (!result.success) {
-    const invalidKeys = [...new Set(result.error.issues.map((issue) => issue.path[0]))]
+    const invalidKeys = [...new Set(result.error.issues.map((issue) =>
+      issue.path[0] === 'CLOUDFLARE_WEB_ANALYTICS_SITE_TAG'
+        ? siteDefinition.siteTagEnvironmentKey
+        : issue.path[0],
+    ))]
     throw new Error(`Invalid Cloudflare Web Analytics configuration: ${invalidKeys.join(', ')}`)
   }
 
@@ -104,15 +121,21 @@ function getCloudflareTrafficConfig(): CloudflareTrafficConfig | undefined {
     site: {
       accountId: result.data.CLOUDFLARE_ACCOUNT_ID,
       siteTag: result.data.CLOUDFLARE_WEB_ANALYTICS_SITE_TAG,
-      hostname: TRAFFIC_HOSTNAME,
+      hostname: siteDefinition.hostname,
     },
   }
 }
 
-function requireCloudflareTrafficConfig() {
-  const config = getCloudflareTrafficConfig()
+function requireCloudflareTrafficConfig(siteKey: TrafficSiteKey) {
+  const config = getCloudflareTrafficConfig(siteKey)
   if (!config) throw new Error('Cloudflare Web Analytics configuration is required')
   return config
+}
+
+export function getConfiguredTrafficSiteKeys(): TrafficSiteKey[] {
+  const siteKeys: TrafficSiteKey[] = ['main']
+  if (process.env.CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG?.trim()) siteKeys.push('iwtc')
+  return siteKeys
 }
 
 async function readRequiredJson(response: Response): Promise<unknown> {
@@ -258,11 +281,11 @@ function getSafeErrorMetadata(error: unknown) {
     : { type: error instanceof Error ? error.name : 'UnknownError' }
 }
 
-async function readCloudflareTrafficStats(): Promise<PublicTrafficStats> {
+async function readCloudflareTrafficStats(siteKey: TrafficSiteKey = 'main'): Promise<PublicTrafficStats> {
   const checkedAt = new Date()
 
   try {
-    const config = getCloudflareTrafficConfig()
+    const config = getCloudflareTrafficConfig(siteKey)
     if (!config) return { status: 'unavailable', checkedAt: checkedAt.toISOString() }
 
     const { counts } = await readCloudflareTraffic({ config, observedAt: checkedAt })
@@ -296,8 +319,11 @@ async function readCloudflareTrafficStats(): Promise<PublicTrafficStats> {
   }
 }
 
-export async function getCloudflareTrafficReadiness(observedAt = new Date()) {
-  const config = requireCloudflareTrafficConfig()
+export async function getCloudflareTrafficReadiness({
+  observedAt = new Date(),
+  siteKey = 'main',
+}: CloudflareTrafficReadOptions = {}) {
+  const config = requireCloudflareTrafficConfig(siteKey)
   const { settings, counts } = await readCloudflareTraffic({ config, observedAt })
 
   return {
@@ -317,9 +343,9 @@ export type CloudflareVisitSnapshot = {
 }
 
 export async function getYesterdayCloudflareVisitSnapshot(
-  observedAt = new Date(),
+  { observedAt = new Date(), siteKey = 'main' }: CloudflareTrafficReadOptions = {},
 ): Promise<CloudflareVisitSnapshot> {
-  const config = requireCloudflareTrafficConfig()
+  const config = requireCloudflareTrafficConfig(siteKey)
   const settings = await readCloudflareTrafficSettings(config)
   const queryWindow = getSeoulYesterdayTrafficQueryWindow(observedAt)
   const visits = await readCloudflareVisitsInWindow({ config, settings, queryWindow, observedAt })
@@ -371,9 +397,9 @@ export async function collectCloudflareTrafficBackfillSnapshots({
 }
 
 export async function getCloudflareTrafficBackfillSnapshots(
-  observedAt = new Date(),
+  { observedAt = new Date(), siteKey = 'main' }: CloudflareTrafficReadOptions = {},
 ): Promise<CloudflareVisitSnapshot[]> {
-  const config = requireCloudflareTrafficConfig()
+  const config = requireCloudflareTrafficConfig(siteKey)
   const settings = await readCloudflareTrafficSettings(config)
   const queryWindows = getSeoulCompletedDayTrafficQueryWindows({
     now: observedAt,

@@ -92,6 +92,8 @@ kubectl logs job/site-traffic-backfill
 Cloudflare 절대값을 사용하므로 재실행해도 중복 증가하지 않는다.
 
 기존 `site-traffic-finalizer` CronJob은 한국 시간 00:40에 전날의 새 RUM 집계를 확정한다.
+IWTC 사이트 식별자도 설정되어 있으면 같은 작업이 각 사이트를 별도로 조회·저장한다.
+IWTC의 설정과 별도 백필 Job은 [IWTC 운영 절차](../iwtc-traffic-backfill/README.md)를 참고한다.
 누적 시작일은 가장 이른 저장 날짜이며, 그 이후의 누락이 없다는 보증은 아니다. CronJob
 실패나 서버 중단 뒤에는 보관 기간 안에 백필을 다시 실행한다.
 

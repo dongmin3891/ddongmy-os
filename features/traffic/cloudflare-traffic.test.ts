@@ -16,7 +16,8 @@ import {
   collectCloudflareTrafficBackfillSnapshots,
   type CloudflareVisitSnapshot,
 } from './cloudflare-traffic.server'
-import { finalizeYesterdaySiteVisits } from './site-visit-finalization.server'
+import { finalizeYesterdayConfiguredSites, finalizeYesterdaySiteVisits } from './site-visit-finalization.server'
+import { parseTrafficSiteKey } from './web-analytics-site'
 import { backfillSiteTraffic } from './site-traffic-backfill.server'
 import { parseSiteVisitTotalRow } from './site-visit-stats.server'
 import { hasValidTrafficFinalizeAuthorization } from './traffic-finalize-auth.server'
@@ -241,7 +242,7 @@ test('PostgreSQL bigint 누적 방문수를 안전한 정수로 변환한다', (
 
 test('Cloudflare 조회가 실패하면 확정 DB 저장을 호출하지 않는다', async () => {
   let saveCallCount = 0
-  await assert.rejects(() => finalizeYesterdaySiteVisits(new Date('2026-10-05T15:40:00.000Z'), {
+  await assert.rejects(() => finalizeYesterdaySiteVisits({ observedAt: new Date('2026-10-05T15:40:00.000Z') }, {
     getYesterdaySnapshot: async () => { throw new Error('Cloudflare unavailable') },
     saveFinalizedSnapshot: async () => { saveCallCount += 1 },
   }), /Cloudflare unavailable/)
@@ -250,7 +251,7 @@ test('Cloudflare 조회가 실패하면 확정 DB 저장을 호출하지 않는�
 
 test('Backfill 조회가 실패하면 DB 저장을 호출하지 않는다', async () => {
   let saveCallCount = 0
-  await assert.rejects(() => backfillSiteTraffic(new Date('2026-10-05T12:00:00.000Z'), {
+  await assert.rejects(() => backfillSiteTraffic({ observedAt: new Date('2026-10-05T12:00:00.000Z') }, {
     getSnapshots: async () => { throw new Error('daily query failed') },
     saveSnapshots: async () => {
       saveCallCount += 1
@@ -262,7 +263,7 @@ test('Backfill 조회가 실패하면 DB 저장을 호출하지 않는다', asyn
 
 test('Backfill 결과는 처리 범위와 복원된 누적 방문수 및 기준 날짜를 보고한다', async () => {
   const observedAt = new Date('2026-10-05T12:00:00.000Z')
-  const result = await backfillSiteTraffic(observedAt, {
+  const result = await backfillSiteTraffic({ observedAt }, {
     getSnapshots: async () => [
       { site, visitDate: '2026-10-03', visits: 8, observedAt },
       { site, visitDate: '2026-10-04', visits: 13, observedAt },
@@ -285,14 +286,39 @@ test('Backfill 결과는 처리 범위와 복원된 누적 방문수 및 기준 
 test('사이트 식별자와 어제의 절대 방문 snapshot을 그대로 확정 저장한다', async () => {
   const observedAt = new Date('2026-10-05T15:40:00.000Z')
   const savedSnapshots: CloudflareVisitSnapshot[] = []
-  const snapshot = await finalizeYesterdaySiteVisits(observedAt, {
-    getYesterdaySnapshot: async (requestedAt) => ({
+  const snapshot = await finalizeYesterdaySiteVisits({ observedAt }, {
+    getYesterdaySnapshot: async ({ observedAt: requestedAt }) => ({
       site, visitDate: '2026-10-05', visits: 107, observedAt: requestedAt,
     }),
     saveFinalizedSnapshot: async (value) => { savedSnapshots.push(value) },
   })
   assert.deepEqual(snapshot, { site, visitDate: '2026-10-05', visits: 107, observedAt })
   assert.deepEqual(savedSnapshots, [snapshot])
+})
+
+test('여러 사이트 확정은 한 사이트 실패에도 나머지를 저장하고 실패 대상을 보고한다', async () => {
+  const observedAt = new Date('2026-10-05T15:40:00.000Z')
+  const attempted: string[] = []
+  const mainSnapshot = { site, visitDate: '2026-10-05', visits: 7, observedAt }
+  const result = await finalizeYesterdayConfiguredSites(observedAt, {
+    getSiteKeys: () => ['iwtc', 'main'],
+    finalizeSite: async ({ siteKey, observedAt: requestedAt }) => {
+      assert.equal(requestedAt, observedAt)
+      attempted.push(siteKey)
+      if (siteKey === 'iwtc') throw new Error('provider failure')
+      return mainSnapshot
+    },
+  })
+  assert.deepEqual(attempted, ['iwtc', 'main'])
+  assert.deepEqual(result, { snapshots: [mainSnapshot], failedSites: ['iwtc'] })
+})
+
+test('CLI 사이트 선택은 명시한 두 사이트만 허용한다', () => {
+  assert.equal(parseTrafficSiteKey('main'), 'main')
+  assert.equal(parseTrafficSiteKey('iwtc'), 'iwtc')
+  for (const input of ['ddongmy.com', 'jip', '', undefined, ['main', 'iwtc']]) {
+    assert.throws(() => parseTrafficSiteKey(input), /Traffic site must be main or iwtc/)
+  }
 })
 
 test('finalize Bearer secret은 상수 시간 비교로 일치하는 값만 허용한다', () => {

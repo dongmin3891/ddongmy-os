@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: iwtc-web-analytics
+  namespace: default
+data:
+  # Public Web Analytics site identifier, not the JavaScript beacon token.
+  # Empty keeps IWTC disabled until its dashboard siteTag has been verified.
+  CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG: ""

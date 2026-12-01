@@ -1,4 +1,4 @@
-import { finalizeYesterdaySiteVisits } from '@/features/traffic/site-visit-finalization.server'
+import { finalizeYesterdayConfiguredSites } from '@/features/traffic/site-visit-finalization.server'
 import {
   getSiteTrafficFinalizeSecret,
   hasValidTrafficFinalizeAuthorization,
@@ -31,22 +31,35 @@ export async function POST(request: Request) {
   }
 
   try {
-    const snapshot = await finalizeYesterdaySiteVisits()
-    console.info('[traffic-finalize] Finalized daily site visits', {
+    const result = await finalizeYesterdayConfiguredSites()
+    const sites = result.snapshots.map((snapshot) => ({
+      hostname: snapshot.site.hostname,
       visitDate: snapshot.visitDate,
       visits: snapshot.visits,
-    })
+    }))
+
+    if (result.failedSites.length > 0) {
+      console.error('[traffic-finalize] Some sites could not be finalized', {
+        failedSites: result.failedSites,
+      })
+      return Response.json(
+        { status: 'unavailable', sites, failedSites: result.failedSites },
+        { status: 503, headers: responseHeaders },
+      )
+    }
+    console.info('[traffic-finalize] Finalized daily site visits', { sites })
 
     return Response.json(
       {
         status: 'finalized',
-        visitDate: snapshot.visitDate,
-        visits: snapshot.visits,
+        sites,
       },
       { headers: responseHeaders },
     )
   } catch (error) {
-    console.error('[traffic-finalize] Failed to finalize daily site visits', error)
+    console.error('[traffic-finalize] Failed to finalize daily site visits', {
+      type: error instanceof Error ? error.name : 'UnknownError',
+    })
     return Response.json({ status: 'unavailable' }, { status: 503, headers: responseHeaders })
   }
 }
