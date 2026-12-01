@@ -84,7 +84,7 @@ spec:
       serviceAccountName: status-exporter
       containers:
         - name: status-exporter
-          image: ghcr.io/dongmin3891/ddongmy-os:status-exporter-9a92b707902976dd40a50d461ca6f6a7bcdc071c
+          image: ghcr.io/dongmin3891/ddongmy-os:status-exporter-6e845832996fdcf6dae300d999ae8332928a0442
           imagePullPolicy: Always
           securityContext:
             runAsNonRoot: true
