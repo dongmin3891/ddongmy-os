@@ -121,6 +121,13 @@ spec:
                   name: web-app-cloudflare
                   key: CLOUDFLARE_ANALYTICS_API_TOKEN
                   optional: true
+            # Keep for the previous image during the GitOps rollout and rollback.
+            - name: CLOUDFLARE_ZONE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: web-app-cloudflare
+                  key: CLOUDFLARE_ZONE_ID
+                  optional: true
             - name: CLOUDFLARE_ACCOUNT_ID
               valueFrom:
                 secretKeyRef:
