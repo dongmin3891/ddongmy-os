@@ -45,9 +45,9 @@ export default function TrafficSummary() {
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-slate-500">최근 7일 방문</dt>
+          <dt className="text-xs text-slate-500">최근 30일 방문</dt>
           <dd className="mt-1 font-mono text-lg font-bold text-white">
-            {visitNumberFormatter.format(trafficStats.lastSevenDaysVisits)}
+            {visitNumberFormatter.format(trafficStats.lastThirtyDaysVisits)}
           </dd>
         </div>
         {trafficStats.totalVisits !== null && (
@@ -59,7 +59,14 @@ export default function TrafficSummary() {
           </div>
         )}
       </dl>
-      <p className="mt-3 text-[11px] text-slate-600">Cloudflare visits · 10분 단위 갱신</p>
+      <p className="mt-3 text-xs text-slate-500">
+        Cloudflare Web Analytics · 봇 제외 · 한국 시간 기준
+        {trafficStats.totalSince !== null && (
+          <span className="mt-1 block">
+            누적 집계: {trafficStats.totalSince.replaceAll('-', '.')}부터
+          </span>
+        )}
+      </p>
     </div>
   )
 }

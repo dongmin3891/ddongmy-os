@@ -2,97 +2,87 @@ import { z } from 'zod'
 
 const SEOUL_UTC_OFFSET_MS = 9 * 60 * 60 * 1_000
 const DAY_MS = 24 * 60 * 60 * 1_000
+const BACKFILL_MONTHS = 6
 
 const visitGroupSchema = z.object({
   sum: z.object({
-    visits: z.number().int().nonnegative(),
+    visits: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   }),
 })
 
-const cloudflareTrafficResponseSchema = z.object({
-  data: z.object({
-    viewer: z.object({
-      zones: z.array(
-        z.object({
-          today: z.array(visitGroupSchema),
-          lastSevenDays: z.array(visitGroupSchema),
-        }),
-      ),
-    }),
-  }),
-  errors: z
-    .array(
-      z.object({
-        message: z.string(),
-      }),
-    )
-    .nullable()
-    .optional(),
+const graphqlErrorsSchema = z.object({
+  errors: z.array(z.unknown()).nullable().optional(),
 })
 
-const cloudflareYesterdayTrafficResponseSchema = z.object({
+const cloudflareVisitsResponseSchema = z.object({
   data: z.object({
     viewer: z.object({
-      zones: z.array(
-        z.object({
-          yesterday: z.array(visitGroupSchema),
-        }),
-      ),
+      accounts: z.array(z.object({ visits: z.array(visitGroupSchema) })).length(1),
     }),
   }),
-  errors: z
-    .array(
-      z.object({
-        message: z.string(),
-      }),
-    )
-    .nullable()
-    .optional(),
 })
 
 const cloudflareTrafficDatasetSettingsResponseSchema = z.object({
   data: z.object({
     viewer: z.object({
-      zones: z.array(
-        z.object({
-          settings: z.object({
-            httpRequestsAdaptiveGroups: z.object({
-              enabled: z.boolean(),
-              notOlderThan: z.number().int().positive(),
+      accounts: z
+        .array(
+          z.object({
+            settings: z.object({
+              rumPageloadEventsAdaptiveGroups: z.object({
+                enabled: z.boolean(),
+                notOlderThan: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+                maxDuration: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+              }),
             }),
           }),
-        }),
-      ),
+        )
+        .length(1),
     }),
   }),
-  errors: z
-    .array(
-      z.object({
-        message: z.string(),
-      }),
-    )
-    .nullable()
-    .optional(),
 })
 
 export type TrafficQueryWindow = {
   todayStartsAt: string
-  lastSevenDaysStartAt: string
+  lastThirtyDaysStartAt: string
   endsAt: string
 }
 
 export type CloudflareTrafficCounts = {
   todayVisits: number
-  lastSevenDaysVisits: number
+  lastThirtyDaysVisits: number
 }
 
-export type YesterdayTrafficQueryWindow = {
-  visitDate: string
+export type TrafficTimeRange = {
   startsAt: string
   endsAt: string
 }
 
-export type CompletedDayTrafficQueryWindow = YesterdayTrafficQueryWindow
+export type CompletedDayTrafficQueryWindow = TrafficTimeRange & {
+  visitDate: string
+}
+
+export type CloudflareTrafficDatasetSettings = {
+  enabled: true
+  notOlderThanSeconds: number
+  maxDurationSeconds: number
+}
+
+function getSeoulDayStartsAtMs(now: Date) {
+  if (!Number.isFinite(now.getTime())) throw new Error('Traffic query time must be valid')
+
+  const seoulNow = new Date(now.getTime() + SEOUL_UTC_OFFSET_MS)
+  return (
+    Date.UTC(seoulNow.getUTCFullYear(), seoulNow.getUTCMonth(), seoulNow.getUTCDate()) -
+    SEOUL_UTC_OFFSET_MS
+  )
+}
+
+function requirePositiveSeconds(value: number, name: string) {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive safe integer`)
+  }
+}
 
 export function getSeoulVisitDate(now: Date) {
   if (!Number.isFinite(now.getTime())) throw new Error('Traffic query time must be valid')
@@ -101,27 +91,19 @@ export function getSeoulVisitDate(now: Date) {
 }
 
 export function getSeoulTrafficQueryWindow(now: Date): TrafficQueryWindow {
-  if (!Number.isFinite(now.getTime())) throw new Error('Traffic query time must be valid')
-
-  const seoulNow = new Date(now.getTime() + SEOUL_UTC_OFFSET_MS)
-  const todayStartsAtMs =
-    Date.UTC(seoulNow.getUTCFullYear(), seoulNow.getUTCMonth(), seoulNow.getUTCDate()) -
-    SEOUL_UTC_OFFSET_MS
+  const todayStartsAtMs = getSeoulDayStartsAtMs(now)
 
   return {
     todayStartsAt: new Date(todayStartsAtMs).toISOString(),
-    lastSevenDaysStartAt: new Date(todayStartsAtMs - 6 * DAY_MS).toISOString(),
+    lastThirtyDaysStartAt: new Date(todayStartsAtMs - 29 * DAY_MS).toISOString(),
     endsAt: now.toISOString(),
   }
 }
 
-export function getSeoulYesterdayTrafficQueryWindow(now: Date): YesterdayTrafficQueryWindow {
-  if (!Number.isFinite(now.getTime())) throw new Error('Traffic query time must be valid')
-
-  const seoulNow = new Date(now.getTime() + SEOUL_UTC_OFFSET_MS)
-  const todayStartsAtMs =
-    Date.UTC(seoulNow.getUTCFullYear(), seoulNow.getUTCMonth(), seoulNow.getUTCDate()) -
-    SEOUL_UTC_OFFSET_MS
+export function getSeoulYesterdayTrafficQueryWindow(
+  now: Date,
+): CompletedDayTrafficQueryWindow {
+  const todayStartsAtMs = getSeoulDayStartsAtMs(now)
   const yesterdayStartsAtMs = todayStartsAtMs - DAY_MS
 
   return {
@@ -133,30 +115,30 @@ export function getSeoulYesterdayTrafficQueryWindow(now: Date): YesterdayTraffic
 
 export function getSeoulCompletedDayTrafficQueryWindows({
   now,
-  requestedDays,
   notOlderThanSeconds,
 }: {
   now: Date
-  requestedDays: number
   notOlderThanSeconds: number
 }): CompletedDayTrafficQueryWindow[] {
-  if (!Number.isFinite(now.getTime())) throw new Error('Traffic query time must be valid')
-  if (!Number.isInteger(requestedDays) || requestedDays < 1) {
-    throw new Error('Requested backfill days must be a positive integer')
-  }
-  if (!Number.isInteger(notOlderThanSeconds) || notOlderThanSeconds < 1) {
-    throw new Error('Cloudflare retention must be a positive integer')
-  }
+  const todayStartsAtMs = getSeoulDayStartsAtMs(now)
+  requirePositiveSeconds(notOlderThanSeconds, 'Cloudflare retention')
 
-  const seoulNow = new Date(now.getTime() + SEOUL_UTC_OFFSET_MS)
-  const todayStartsAtMs =
-    Date.UTC(seoulNow.getUTCFullYear(), seoulNow.getUTCMonth(), seoulNow.getUTCDate()) -
-    SEOUL_UTC_OFFSET_MS
+  const seoulToday = new Date(todayStartsAtMs + SEOUL_UTC_OFFSET_MS)
+  const targetMonth = seoulToday.getUTCMonth() - BACKFILL_MONTHS
+  const lastDayOfTargetMonth = new Date(
+    Date.UTC(seoulToday.getUTCFullYear(), targetMonth + 1, 0),
+  ).getUTCDate()
+  const requestedStartsAtMs =
+    Date.UTC(
+      seoulToday.getUTCFullYear(),
+      targetMonth,
+      Math.min(seoulToday.getUTCDate(), lastDayOfTargetMonth),
+    ) - SEOUL_UTC_OFFSET_MS
   const oldestAllowedAtMs = now.getTime() - notOlderThanSeconds * 1_000
   const windows: CompletedDayTrafficQueryWindow[] = []
 
-  for (let daysAgo = requestedDays; daysAgo >= 1; daysAgo -= 1) {
-    const startsAtMs = todayStartsAtMs - daysAgo * DAY_MS
+  for (let startsAtMs = requestedStartsAtMs; startsAtMs < todayStartsAtMs; startsAtMs += DAY_MS) {
+    // A partial first day must not be stored as a completed day's total.
     if (startsAtMs < oldestAllowedAtMs) continue
 
     windows.push({
@@ -169,58 +151,108 @@ export function getSeoulCompletedDayTrafficQueryWindows({
   return windows
 }
 
-export function parseCloudflareTrafficCounts(body: unknown): CloudflareTrafficCounts {
-  const response = cloudflareTrafficResponseSchema.parse(body)
+export function assertTrafficWindowWithinRetention({
+  queryWindow,
+  observedAt,
+  notOlderThanSeconds,
+}: {
+  queryWindow: TrafficTimeRange
+  observedAt: Date
+  notOlderThanSeconds: number
+}) {
+  requirePositiveSeconds(notOlderThanSeconds, 'Cloudflare retention')
+  const observedAtMs = observedAt.getTime()
+  const startsAtMs = Date.parse(queryWindow.startsAt)
+  const endsAtMs = Date.parse(queryWindow.endsAt)
 
-  if (response.errors && response.errors.length > 0) {
-    throw new Error('Cloudflare Analytics returned GraphQL errors')
+  if (
+    !Number.isFinite(observedAtMs) ||
+    !Number.isFinite(startsAtMs) ||
+    !Number.isFinite(endsAtMs) ||
+    startsAtMs > endsAtMs ||
+    endsAtMs > observedAtMs
+  ) {
+    throw new Error('Cloudflare traffic query must have a valid past time range')
   }
 
-  if (response.data.viewer.zones.length !== 1) {
-    throw new Error('Cloudflare Analytics must return exactly one zone')
+  if (startsAtMs < observedAtMs - notOlderThanSeconds * 1_000) {
+    throw new Error('Cloudflare Web Analytics retention does not cover the requested time range')
+  }
+}
+
+export function splitTrafficQueryWindow({
+  queryWindow,
+  maxDurationSeconds,
+}: {
+  queryWindow: TrafficTimeRange
+  maxDurationSeconds: number
+}): TrafficTimeRange[] {
+  requirePositiveSeconds(maxDurationSeconds, 'Cloudflare maximum query duration')
+  const startsAtMs = Date.parse(queryWindow.startsAt)
+  const endsAtMs = Date.parse(queryWindow.endsAt)
+  if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs) || startsAtMs > endsAtMs) {
+    throw new Error('Traffic query must have a valid time range')
   }
 
-  const zone = response.data.viewer.zones[0]
+  const windows: TrafficTimeRange[] = []
+  for (let cursor = startsAtMs; cursor < endsAtMs; ) {
+    const chunkEndsAtMs = Math.min(cursor + maxDurationSeconds * 1_000, endsAtMs)
+    windows.push({
+      startsAt: new Date(cursor).toISOString(),
+      endsAt: new Date(chunkEndsAtMs).toISOString(),
+    })
+    cursor = chunkEndsAtMs
+  }
+
+  return windows
+}
+
+function assertNoGraphqlErrors(body: unknown) {
+  const result = graphqlErrorsSchema.safeParse(body)
+  if (!result.success) throw new Error('Cloudflare Web Analytics returned an invalid response')
+  if (result.data.errors?.length) {
+    // The provider's message can contain query input; never include it in logs or public errors.
+    throw new Error('Cloudflare Web Analytics returned GraphQL errors')
+  }
+}
+
+export function sumVisitCounts(counts: readonly number[]) {
+  const total = counts.reduce((sum, visits) => sum + visits, 0)
+  if (!Number.isSafeInteger(total) || total < 0) {
+    throw new Error('Cloudflare visits exceed the nonnegative safe integer range')
+  }
+
+  return total
+}
+
+export function parseCloudflareVisits(body: unknown) {
+  assertNoGraphqlErrors(body)
+  const result = cloudflareVisitsResponseSchema.safeParse(body)
+  if (!result.success) {
+    throw new Error('Cloudflare Web Analytics must return valid visits for exactly one account')
+  }
+
+  // Adaptive aggregates are already estimated; do not multiply by sampleInterval.
+  return sumVisitCounts(result.data.data.viewer.accounts[0].visits.map((group) => group.sum.visits))
+}
+
+export function parseCloudflareTrafficDatasetSettings(
+  body: unknown,
+): CloudflareTrafficDatasetSettings {
+  assertNoGraphqlErrors(body)
+  const result = cloudflareTrafficDatasetSettingsResponseSchema.safeParse(body)
+  if (!result.success) {
+    throw new Error('Cloudflare Web Analytics must return valid settings for exactly one account')
+  }
+
+  const settings = result.data.data.viewer.accounts[0].settings.rumPageloadEventsAdaptiveGroups
+  if (!settings.enabled) {
+    throw new Error('Cloudflare Web Analytics dataset is unavailable for this account')
+  }
 
   return {
-    todayVisits: sumVisits(zone.today),
-    lastSevenDaysVisits: sumVisits(zone.lastSevenDays),
+    enabled: true,
+    notOlderThanSeconds: settings.notOlderThan,
+    maxDurationSeconds: settings.maxDuration,
   }
-}
-
-export function parseCloudflareYesterdayVisits(body: unknown) {
-  const response = cloudflareYesterdayTrafficResponseSchema.parse(body)
-
-  if (response.errors && response.errors.length > 0) {
-    throw new Error('Cloudflare Analytics returned GraphQL errors')
-  }
-
-  if (response.data.viewer.zones.length !== 1) {
-    throw new Error('Cloudflare Analytics must return exactly one zone')
-  }
-
-  return sumVisits(response.data.viewer.zones[0].yesterday)
-}
-
-export function parseCloudflareTrafficRetentionSeconds(body: unknown) {
-  const response = cloudflareTrafficDatasetSettingsResponseSchema.parse(body)
-
-  if (response.errors && response.errors.length > 0) {
-    throw new Error('Cloudflare Analytics returned GraphQL errors for dataset settings')
-  }
-
-  if (response.data.viewer.zones.length !== 1) {
-    throw new Error('Cloudflare Analytics must return exactly one zone')
-  }
-
-  const settings = response.data.viewer.zones[0].settings.httpRequestsAdaptiveGroups
-  if (!settings.enabled) {
-    throw new Error('Cloudflare Analytics dataset is unavailable for this zone')
-  }
-
-  return settings.notOlderThan
-}
-
-function sumVisits(groups: z.infer<typeof visitGroupSchema>[]) {
-  return groups.reduce((total, group) => total + group.sum.visits, 0)
 }
