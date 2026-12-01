@@ -5,5 +5,5 @@ metadata:
   namespace: default
 data:
   # Public Web Analytics site identifier, not the JavaScript beacon token.
-  # Empty keeps IWTC disabled until its dashboard siteTag has been verified.
-  CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG: ""
+  # Verified from the IWTC Web Analytics dashboard URL on 2026-12-01.
+  CLOUDFLARE_WEB_ANALYTICS_IWTC_SITE_TAG: "764753cbfca344768227c5dafcd3f4d1"
