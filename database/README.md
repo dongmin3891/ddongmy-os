@@ -24,21 +24,9 @@
 | `003` | 기존 Cloudflare edge visits의 일별 누적 `site_visit_stats` 생성 |
 | `004` | 봇을 제외한 Web Analytics visits의 일별 누적 `site_rum_visit_stats` 생성 |
 
-## 홈페이지 방문 통계 전환
+## 홈페이지 방문 통계
 
-홈페이지는 `ddongmy.com`의 Cloudflare Web Analytics에서 `bot: 0`으로 조회한
-`sum.visits`를 사용합니다. 오늘과 최근 30일은 한국 시간 기준이며, 누적은
-`site_rum_visit_stats`에 저장한 일별 절대값의 합입니다. 계정 ID, Site Tag, 호스트,
-KST 날짜가 저장 키이므로 다른 사이트나 계정의 수치를 합산하지 않습니다.
-
-`003`의 `site_visit_stats`는 기존 edge 집계 자료로 보존합니다. 이 자료를 새 테이블로
-복사하거나 새 누적의 초기값으로 사용하지 않습니다. `004`를 먼저 적용하고 Cloudflare
-읽기 권한을 검증한 다음 [Web Analytics 전환 절차](../ops/site-traffic-backfill/README.md)를
-따라 배포 및 백필을 수행합니다.
-
-누적 시작일은 실제 저장된 가장 이른 날짜입니다. 일별 확정 작업에 실패하거나 서버가
-중단된 경우 조회 가능한 기간 내에서 백필을 다시 실행해 누락된 날짜를 보완합니다.
-Cloudflare에서 만료되었거나 처음부터 수집되지 않은 과거 방문은 복구할 수 없습니다.
+운영 방문 통계는 독립 서비스의 전용 DB `web_analytics`에서 읽습니다. `ddongmy`의 `site_rum_visit_stats`와 `site_visit_stats`는 이관 전 원본으로 보관합니다.
 
 ## 개발 로그 identity
 

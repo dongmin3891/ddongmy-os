@@ -32,9 +32,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Next.js 프로덕션 빌드
 RUN npm run build
 
-# 운영 이미지에서 tsx 없이 실행할 수 있도록 백필 스크립트를 단일 파일로 번들링
-RUN npm run build:traffic-backfill
-
 # 4. 실행 단계
 FROM base AS runner
 
@@ -50,10 +47,6 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --chown=node:node --from=builder /app/.next/standalone ./
 COPY --chown=node:node --from=builder /app/.next/static ./.next/static
 COPY --chown=node:node --from=builder /app/public ./public
-
-# 동일 이미지를 사용하는 일회성 백필 Job용 운영 artifact
-COPY --chown=node:node --from=builder /app/dist/backfill-site-traffic.cjs ./scripts/backfill-site-traffic.cjs
-COPY --chown=node:node --from=builder /app/dist/verify-cloudflare-traffic.cjs ./scripts/verify-cloudflare-traffic.cjs
 
 USER node
 
