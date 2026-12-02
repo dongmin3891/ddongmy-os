@@ -9,7 +9,6 @@ import {
   getYesterdayCloudflareVisitSnapshot,
   getConfiguredTrafficSiteKeys,
 } from './cloudflare-traffic.server'
-import { GET as getIwtcTraffic } from '../../app/api/traffic/iwtc/route'
 
 const DAY_SECONDS = 24 * 60 * 60
 const observedAt = new Date('2026-10-05T12:00:00.000Z')
@@ -219,7 +218,7 @@ test('IWTC는 자체 siteTag와 정확한 호스트를 사용하며 메인 조�
   for (const { query } of requests) assert.match(query, /bot: 0/)
 })
 
-test('IWTC 설정이 없으면 전용 API는 메인 통계나 0으로 대체하지 않는다', async (t) => {
+test('IWTC 설정이 없으면 기존 수집기는 IWTC를 조회하거나 메인으로 대체하지 않는다', async (t) => {
   configureAnalytics(t)
   t.mock.timers.enable({ apis: ['Date'], now: observedAt.getTime() })
   let httpCalls = 0
@@ -228,10 +227,7 @@ test('IWTC 설정이 없으면 전용 API는 메인 통계나 0으로 대체하�
     throw new Error('An unconfigured site must not be queried')
   })
 
-  const response = await getIwtcTraffic()
-  assert.equal(response.status, 503)
-  assert.equal(response.headers.get('Cache-Control'), 'no-store')
-  assert.deepEqual(await response.json(), {
+  assert.deepEqual(await getCloudflareTrafficStats('iwtc'), {
     status: 'unavailable', checkedAt: observedAt.toISOString(),
   })
   assert.equal(httpCalls, 0)
