@@ -30,7 +30,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: web
-          image: ghcr.io/dongmin3891/ddongmy-os:68c956f7cb6187df0f7b22d75896bbfc89fb2b67
+          image: ghcr.io/dongmin3891/ddongmy-os:cf0bf91972fd909dbad0ee0aea6de6119d933269
           imagePullPolicy: Always
           securityContext:
             runAsNonRoot: true
