@@ -1,9 +1,9 @@
 [
   {
-    "deployedAt": "2026-12-02T11:33:06.000Z",
+    "deployedAt": "2026-12-02T11:42:32.000Z",
     "serviceName": "web-app",
     "commitSha": "68c956f7cb6187df0f7b22d75896bbfc89fb2b67",
-    "status": "running",
+    "status": "success",
     "stages": {
       "githubPush": {
         "status": "success",
@@ -11,9 +11,9 @@
         "completedAt": "2026-12-02T11:33:58.719Z"
       },
       "githubActions": {
-        "status": "running",
+        "status": "success",
         "startedAt": "2026-12-02T11:33:58.719Z",
-        "completedAt": null
+        "completedAt": "2026-12-02T11:42:33.490Z"
       },
       "ghcr": {
         "status": "success",
@@ -21,14 +21,14 @@
         "completedAt": "2026-12-02T11:36:47.370Z"
       },
       "argoCd": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
+        "status": "success",
+        "startedAt": "2026-12-02T11:42:09.000Z",
+        "completedAt": "2026-12-02T11:42:10.000Z"
       },
       "k3sPodReady": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
+        "status": "success",
+        "startedAt": "2026-12-02T11:42:10.000Z",
+        "completedAt": "2026-12-02T11:42:32.000Z"
       }
     }
   },
