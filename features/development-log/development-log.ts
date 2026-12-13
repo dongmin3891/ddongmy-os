@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { developmentLogCategories } from './development-log-categories'
 
 export const developmentLogSlugSchema = z
   .string()
@@ -6,20 +7,11 @@ export const developmentLogSlugSchema = z
   .max(120)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 
-const developmentLogCategoryValues = ['improvement', 'operations', 'retrospective'] as const
-
-export const developmentLogCategorySchema = z.enum(developmentLogCategoryValues)
+export const developmentLogCategorySchema = z.enum(
+  developmentLogCategories.map((category) => category.value),
+)
 
 export type DevelopmentLogCategory = z.infer<typeof developmentLogCategorySchema>
-
-export const developmentLogCategories: readonly {
-  value: DevelopmentLogCategory
-  label: string
-}[] = [
-  { value: 'improvement', label: '개선 사례' },
-  { value: 'operations', label: '운영 분석' },
-  { value: 'retrospective', label: '회고' },
-]
 
 export type DevelopmentLogStatus = 'draft' | 'published'
 

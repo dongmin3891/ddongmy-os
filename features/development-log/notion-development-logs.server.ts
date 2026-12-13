@@ -1,9 +1,14 @@
 import 'server-only'
 import { cache } from 'react'
 import type { z } from 'zod'
-import type { DevelopmentLogDraft } from './development-log'
+import {
+  getDevelopmentLogCategoryLabel,
+  type DevelopmentLogCategory,
+  type DevelopmentLogDraft,
+} from './development-log'
 import { developmentLogs, findDevelopmentLog } from './development-logs'
 import {
+  legacyRetrospectiveName,
   notionDevelopmentLogQuerySchema,
   notionPageMarkdownSchema,
   toPublishedDevelopmentLog,
@@ -55,13 +60,27 @@ async function readNotionJson(response: Response): Promise<unknown> {
 }
 
 type QueryPublishedLogsOptions = {
+  category?: DevelopmentLogCategory
   slug?: string
   startCursor?: string
 }
 
+function getCategoryFilter(category: DevelopmentLogCategory) {
+  const names: string[] = [getDevelopmentLogCategoryLabel(category)]
+  if (category === 'retrospective') names.push(legacyRetrospectiveName)
+
+  return {
+    or: [
+      ...names.map((name) => ({ property: 'Category', select: { equals: name } })),
+      // Category가 비어 있는 기존 글은 Series로 분류한 뒤 거른다.
+      { property: 'Category', select: { is_empty: true } },
+    ],
+  }
+}
+
 async function queryPublishedPage(
   config: NotionConfig,
-  { slug, startCursor }: QueryPublishedLogsOptions = {},
+  { category, slug, startCursor }: QueryPublishedLogsOptions = {},
 ): Promise<z.infer<typeof notionDevelopmentLogQuerySchema>> {
   const url = new URL(`data_sources/${config.dataSourceId}/query`, NOTION_API_BASE_URL)
   const response = await fetch(url, {
@@ -76,6 +95,7 @@ async function queryPublishedPage(
       filter: {
         and: [
           { property: 'Published', checkbox: { equals: true } },
+          ...(category ? [getCategoryFilter(category)] : []),
           ...(slug ? [{ property: 'Slug', rich_text: { equals: slug } }] : []),
         ],
       },
@@ -102,12 +122,15 @@ async function queryPublishedPage(
   return notionDevelopmentLogQuerySchema.parse(body)
 }
 
-async function getPublishedDevelopmentLogs(config: NotionConfig) {
+async function getPublishedDevelopmentLogs(
+  config: NotionConfig,
+  category?: DevelopmentLogCategory,
+) {
   const logs: PublishedDevelopmentLog[] = []
   let cursor: string | undefined
 
   do {
-    const page = await queryPublishedPage(config, { startCursor: cursor })
+    const page = await queryPublishedPage(config, { category, startCursor: cursor })
     logs.push(...page.results.map(toPublishedDevelopmentLog))
     cursor = page.has_more ? (page.next_cursor ?? undefined) : undefined
   } while (cursor)
@@ -154,11 +177,12 @@ async function getNotionPageMarkdown(config: NotionConfig, pageId: string) {
   return page.markdown
 }
 
-async function readDevelopmentLogSummaries(): Promise<readonly DevelopmentLogListEntry[]> {
+async function readDevelopmentLogSummaries(
+  category?: DevelopmentLogCategory,
+): Promise<readonly DevelopmentLogListEntry[]> {
   const config = getNotionConfig()
-  if (!config) return developmentLogs
-
-  return getPublishedDevelopmentLogs(config)
+  const logs = config ? await getPublishedDevelopmentLogs(config, category) : developmentLogs
+  return category ? logs.filter((log) => log.category === category) : logs
 }
 
 async function readDevelopmentLogSummary(slug: string) {

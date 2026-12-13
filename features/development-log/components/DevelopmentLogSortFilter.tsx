@@ -9,11 +9,13 @@ import {
 type DevelopmentLogSortFilterProps = {
   selectedCategory?: DevelopmentLogCategory
   selectedSort: DevelopmentLogSort
+  onSelect: (value: DevelopmentLogSort) => void
 }
 
 export default function DevelopmentLogSortFilter({
   selectedCategory,
   selectedSort,
+  onSelect,
 }: DevelopmentLogSortFilterProps) {
   return (
     <nav aria-label="개발 기록 정렬">
@@ -28,6 +30,11 @@ export default function DevelopmentLogSortFilter({
                   category: selectedCategory,
                   sort: option.value,
                 })}
+                prefetch={false}
+                onNavigate={(event) => {
+                  event.preventDefault()
+                  onSelect(option.value)
+                }}
                 aria-current={isSelected ? 'page' : undefined}
                 className={getSortLinkClassName(isSelected)}
               >

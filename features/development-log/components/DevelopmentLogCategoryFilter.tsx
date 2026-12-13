@@ -1,41 +1,39 @@
 import Link from 'next/link'
-import {
-  developmentLogCategories,
-  type DevelopmentLogCategory,
-} from '../development-log'
+import type { DevelopmentLogCategory } from '../development-log'
+import { developmentLogCategories } from '../development-log-categories'
 import { getDevelopmentLogListHref, type DevelopmentLogSort } from '../development-log-list'
+
+const categories = [{ value: undefined, label: '전체' }, ...developmentLogCategories]
 
 type DevelopmentLogCategoryFilterProps = {
   selectedCategory?: DevelopmentLogCategory
   selectedSort: DevelopmentLogSort
+  onSelect: (value: DevelopmentLogCategory | undefined) => void
 }
 
 export default function DevelopmentLogCategoryFilter({
   selectedCategory,
   selectedSort,
+  onSelect,
 }: DevelopmentLogCategoryFilterProps) {
   return (
     <nav aria-label="개발 기록 분류">
       <ul className="flex flex-wrap gap-2">
-        <li>
-          <Link
-            href={getDevelopmentLogListHref({ sort: selectedSort })}
-            aria-current={selectedCategory ? undefined : 'page'}
-            className={getCategoryLinkClassName(!selectedCategory)}
-          >
-            전체
-          </Link>
-        </li>
-        {developmentLogCategories.map((category) => {
+        {categories.map((category) => {
           const isSelected = selectedCategory === category.value
 
           return (
-            <li key={category.value}>
+            <li key={category.value ?? 'all'}>
               <Link
                 href={getDevelopmentLogListHref({
                   category: category.value,
                   sort: selectedSort,
                 })}
+                prefetch={false}
+                onNavigate={(event) => {
+                  event.preventDefault()
+                  onSelect(category.value)
+                }}
                 aria-current={isSelected ? 'page' : undefined}
                 className={getCategoryLinkClassName(isSelected)}
               >
