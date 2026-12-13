@@ -1,12 +1,17 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import PageIntro from '@/components/site/PageIntro'
-import DevelopmentLogCategoryFilter from '@/features/development-log/components/DevelopmentLogCategoryFilter'
+import DevelopmentLogExplorer from '@/features/development-log/components/DevelopmentLogExplorer'
 import DevelopmentLogList from '@/features/development-log/components/DevelopmentLogList'
-import DevelopmentLogSortFilter from '@/features/development-log/components/DevelopmentLogSortFilter'
-import { parseDevelopmentLogCategory } from '@/features/development-log/development-log'
+import DevelopmentLogListSkeleton from '@/features/development-log/components/DevelopmentLogListSkeleton'
+import {
+  parseDevelopmentLogCategory,
+  type DevelopmentLogCategory,
+} from '@/features/development-log/development-log'
 import {
   parseDevelopmentLogSort,
   sortDevelopmentLogListItems,
+  type DevelopmentLogSort,
 } from '@/features/development-log/development-log-list'
 import { getDevelopmentLogViewStatsBatch } from '@/features/development-log/log-view-stats.server'
 import { getDevelopmentLogSummaries } from '@/features/development-log/notion-development-logs.server'
@@ -30,7 +35,33 @@ export default async function DevelopmentLogPage({ searchParams }: DevelopmentLo
   const query = await searchParams
   const selectedCategory = parseDevelopmentLogCategory(query.category)
   const selectedSort = parseDevelopmentLogSort(query.sort)
-  const logs = await getDevelopmentLogSummaries()
+
+  return (
+    <div className="space-y-12">
+      <PageIntro
+        eyebrow="Development Log"
+        title="만들고 운영하며 배운 것"
+        description="결과만 나열하지 않고 가설, 확인한 증거, 선택과 해결 과정을 남깁니다."
+      />
+      <DevelopmentLogExplorer category={selectedCategory} sort={selectedSort}>
+        <Suspense
+          key={`${selectedCategory ?? 'all'}:${selectedSort}`}
+          fallback={<DevelopmentLogListSkeleton />}
+        >
+          <LogResults category={selectedCategory} sort={selectedSort} />
+        </Suspense>
+      </DevelopmentLogExplorer>
+    </div>
+  )
+}
+
+type LogResultsProps = {
+  category?: DevelopmentLogCategory
+  sort: DevelopmentLogSort
+}
+
+async function LogResults({ category, sort }: LogResultsProps) {
+  const logs = await getDevelopmentLogSummaries(category)
 
   let viewStatsByPostId: Awaited<ReturnType<typeof getDevelopmentLogViewStatsBatch>> | null = null
   try {
@@ -48,34 +79,11 @@ export default async function DevelopmentLogPage({ searchParams }: DevelopmentLo
         ? (viewStatsByPostId?.get(log.notionPageId) ?? null)
         : null,
   }))
-  const visibleItems = selectedCategory
-    ? listItems.filter(({ log }) => log.category === selectedCategory)
-    : listItems
-  const sortedItems = sortDevelopmentLogListItems(visibleItems, selectedSort)
 
   return (
-    <div className="space-y-12">
-      <PageIntro
-        eyebrow="Development Log"
-        title="만들고 운영하며 배운 것"
-        description="결과만 나열하지 않고 가설, 확인한 증거, 선택과 해결 과정을 남깁니다."
-      />
-      <div className="space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <DevelopmentLogCategoryFilter
-            selectedCategory={selectedCategory}
-            selectedSort={selectedSort}
-          />
-          <DevelopmentLogSortFilter
-            selectedCategory={selectedCategory}
-            selectedSort={selectedSort}
-          />
-        </div>
-        <DevelopmentLogList
-          items={sortedItems}
-          emptyMessage={selectedCategory ? '선택한 분류에 공개된 개발 기록이 없습니다.' : undefined}
-        />
-      </div>
-    </div>
+    <DevelopmentLogList
+      items={sortDevelopmentLogListItems(listItems, sort)}
+      emptyMessage={category ? '선택한 분류에 공개된 개발 기록이 없습니다.' : undefined}
+    />
   )
 }

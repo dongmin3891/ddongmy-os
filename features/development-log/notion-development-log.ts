@@ -71,6 +71,8 @@ function getNotionCoverUrl(cover: z.infer<typeof notionCoverSchema> | undefined)
   return cover.type === 'external' ? cover.external.url : cover.file.url
 }
 
+export const legacyRetrospectiveName = '홈서버에서 Kubernetes까지'
+
 function toDevelopmentLogCategory(
   page: z.infer<typeof developmentLogPageSchema>,
 ): DevelopmentLogCategory {
@@ -83,7 +85,7 @@ function toDevelopmentLogCategory(
     case '운영 분석':
       return 'operations'
     case '회고':
-    case '홈서버에서 Kubernetes까지':
+    case legacyRetrospectiveName:
       return 'retrospective'
     default:
       throw new Error(`Published Notion page ${page.id} has an unsupported Category`)
