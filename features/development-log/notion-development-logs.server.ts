@@ -8,7 +8,6 @@ import {
 } from './development-log'
 import { developmentLogs, findDevelopmentLog } from './development-logs'
 import {
-  legacyRetrospectiveName,
   notionDevelopmentLogQuerySchema,
   notionPageMarkdownSchema,
   toPublishedDevelopmentLog,
@@ -66,13 +65,10 @@ type QueryPublishedLogsOptions = {
 }
 
 function getCategoryFilter(category: DevelopmentLogCategory) {
-  const names: string[] = [getDevelopmentLogCategoryLabel(category)]
-  if (category === 'retrospective') names.push(legacyRetrospectiveName)
-
   return {
     or: [
-      ...names.map((name) => ({ property: 'Category', select: { equals: name } })),
-      // Category가 비어 있는 기존 글은 Series로 분류한 뒤 거른다.
+      { property: 'Category', select: { equals: getDevelopmentLogCategoryLabel(category) } },
+      // 예전 연재명은 Category 선택지가 아니므로 빈 분류의 글만 Series로 판별한다.
       { property: 'Category', select: { is_empty: true } },
     ],
   }
