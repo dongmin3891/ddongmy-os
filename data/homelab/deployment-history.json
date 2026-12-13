@@ -1,5 +1,38 @@
 [
   {
+    "deployedAt": "2026-12-13T18:55:15.000Z",
+    "serviceName": "web-app",
+    "commitSha": "300ee12c65e373f19564da48758c8c6c142b2e8a",
+    "status": "running",
+    "stages": {
+      "githubPush": {
+        "status": "success",
+        "startedAt": "2026-12-13T18:55:15.000Z",
+        "completedAt": "2026-12-13T18:56:38.965Z"
+      },
+      "githubActions": {
+        "status": "running",
+        "startedAt": "2026-12-13T18:56:38.965Z",
+        "completedAt": null
+      },
+      "ghcr": {
+        "status": "success",
+        "startedAt": "2026-12-13T18:56:46.295Z",
+        "completedAt": "2026-12-13T18:59:48.612Z"
+      },
+      "argoCd": {
+        "status": "unavailable",
+        "startedAt": null,
+        "completedAt": null
+      },
+      "k3sPodReady": {
+        "status": "unavailable",
+        "startedAt": null,
+        "completedAt": null
+      }
+    }
+  },
+  {
     "deployedAt": "2026-12-13T17:26:22.000Z",
     "serviceName": "web-app",
     "commitSha": "06c797aadebab85c1ab8ee20e350ea082368bbca",
