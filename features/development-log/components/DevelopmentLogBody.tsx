@@ -6,6 +6,7 @@ import rehypeSanitize from 'rehype-sanitize'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
 import { normalizeNotionMarkdown } from '../notion-markdown'
+import { rehypeNotionTableCells } from '../notion-table-cells'
 import MermaidDiagram from './MermaidDiagram'
 
 type DevelopmentLogBodyProps = {
@@ -46,7 +47,7 @@ export default function DevelopmentLogBody({ markdown }: DevelopmentLogBodyProps
       <Markdown
         components={markdownComponents}
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeHighlight]}
+        rehypePlugins={[rehypeRaw, rehypeNotionTableCells, rehypeSanitize, rehypeHighlight]}
       >
         {normalizeNotionMarkdown(markdown)}
       </Markdown>
