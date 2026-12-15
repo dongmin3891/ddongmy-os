@@ -1,5 +1,38 @@
 [
   {
+    "deployedAt": "2026-12-15T12:37:25.000Z",
+    "serviceName": "web-app",
+    "commitSha": "030106a9a9ff2f8740dabd5f304a2b75503b1a37",
+    "status": "running",
+    "stages": {
+      "githubPush": {
+        "status": "success",
+        "startedAt": "2026-12-15T12:37:25.000Z",
+        "completedAt": "2026-12-15T12:38:58.290Z"
+      },
+      "githubActions": {
+        "status": "running",
+        "startedAt": "2026-12-15T12:38:58.290Z",
+        "completedAt": null
+      },
+      "ghcr": {
+        "status": "success",
+        "startedAt": "2026-12-15T12:39:04.557Z",
+        "completedAt": "2026-12-15T12:42:15.890Z"
+      },
+      "argoCd": {
+        "status": "unavailable",
+        "startedAt": null,
+        "completedAt": null
+      },
+      "k3sPodReady": {
+        "status": "unavailable",
+        "startedAt": null,
+        "completedAt": null
+      }
+    }
+  },
+  {
     "deployedAt": "2026-12-13T19:04:40.000Z",
     "serviceName": "web-app",
     "commitSha": "300ee12c65e373f19564da48758c8c6c142b2e8a",
@@ -986,39 +1019,6 @@
         "status": "success",
         "startedAt": "2026-09-20T12:21:48.000Z",
         "completedAt": "2026-09-20T12:22:30.000Z"
-      }
-    }
-  },
-  {
-    "deployedAt": "2026-09-15T09:49:30.000Z",
-    "serviceName": "web-app",
-    "commitSha": "08c62ba513cb0c56edf410e5471b28783df0e8ed",
-    "status": "success",
-    "stages": {
-      "githubPush": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
-      },
-      "githubActions": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
-      },
-      "ghcr": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
-      },
-      "argoCd": {
-        "status": "unavailable",
-        "startedAt": null,
-        "completedAt": null
-      },
-      "k3sPodReady": {
-        "status": "success",
-        "startedAt": null,
-        "completedAt": "2026-09-15T09:49:30.000Z"
       }
     }
   }
